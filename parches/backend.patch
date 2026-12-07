@@ -1,0 +1,95 @@
+diff --git a/.gitignore b/.gitignore
+index b7d2dcf..03d7aaf 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -35,3 +35,6 @@ build/
+ ### Parches y capturas de ejemplo locales (raiz del repo, no versionar) ###
+ /*.patch
+ /ejemplo-*.png
++
++# Secretos locales: nunca versionar
++.env
+diff --git a/Dockerfile b/Dockerfile
+index ef6c3f8..6f26508 100644
+--- a/Dockerfile
++++ b/Dockerfile
+@@ -20,7 +20,7 @@ WORKDIR /app
+ # fontconfig + DejaVu: Java2D (generacion del PNG del reporte) las necesita en
+ # un contenedor minimo, aunque el renderer ya incluya sus propias fuentes.
+ RUN apt-get update \
+- && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core \
++ && apt-get install -y --no-install-recommends fontconfig fonts-dejavu-core curl \
+  && rm -rf /var/lib/apt/lists/*
+ 
+ RUN addgroup --system spring && adduser --system --ingroup spring spring
+@@ -36,4 +36,6 @@ COPY --from=build /app/target/*.jar app.jar
+ 
+ EXPOSE 8080
+ 
++HEALTHCHECK --interval=15s --timeout=3s --start-period=90s --retries=3 CMD curl -fsS http://localhost:8080/actuator/health | grep -q UP || exit 1
++
+ ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+diff --git a/pom.xml b/pom.xml
+index 34562d1..7a4c70d 100644
+--- a/pom.xml
++++ b/pom.xml
+@@ -51,6 +51,10 @@
+             <groupId>org.springframework.boot</groupId>
+             <artifactId>spring-boot-starter-actuator</artifactId>
+         </dependency>
++        <dependency>
++            <groupId>io.micrometer</groupId>
++            <artifactId>micrometer-registry-prometheus</artifactId>
++        </dependency>
+         <dependency>
+             <groupId>org.springframework.boot</groupId>
+             <artifactId>spring-boot-starter-data-jpa</artifactId>
+diff --git a/src/main/java/pe/betaagroindustrial/avance/config/SecurityConfig.java b/src/main/java/pe/betaagroindustrial/avance/config/SecurityConfig.java
+index ba080eb..4a15c4d 100644
+--- a/src/main/java/pe/betaagroindustrial/avance/config/SecurityConfig.java
++++ b/src/main/java/pe/betaagroindustrial/avance/config/SecurityConfig.java
+@@ -40,6 +40,8 @@ public class SecurityConfig {
+     private static final String[] PUBLIC_ENDPOINTS = {
+             "/api/auth/**",
+             "/actuator/health",
++            "/actuator/health/**",
++            "/actuator/prometheus",
+             "/swagger-ui/**",
+             "/v3/api-docs/**"
+     };
+diff --git a/src/main/resources/application-prod.yml b/src/main/resources/application-prod.yml
+index 0b96f82..9435405 100644
+--- a/src/main/resources/application-prod.yml
++++ b/src/main/resources/application-prod.yml
+@@ -33,3 +33,10 @@ app:
+ # Railway termina el HTTPS en su proxy: respetar X-Forwarded-* para URLs y esquema correctos
+ server:
+   forward-headers-strategy: framework
++
++# Swagger/OpenAPI desactivados en produccion (reduce la superficie de ataque)
++springdoc:
++  api-docs:
++    enabled: false
++  swagger-ui:
++    enabled: false
+diff --git a/src/main/resources/application.yml b/src/main/resources/application.yml
+index cb43a52..03048c3 100644
+--- a/src/main/resources/application.yml
++++ b/src/main/resources/application.yml
+@@ -33,7 +33,15 @@ management:
+   endpoints:
+     web:
+       exposure:
+-        include: health,info
++        include: ${MANAGEMENT_ENDPOINTS_EXPOSURE:health,info}
+   endpoint:
+     health:
+       show-details: never
++      probes:
++        enabled: true
++  metrics:
++    tags:
++      application: ${spring.application.name}
++    distribution:
++      percentiles-histogram:
++        "[http.server.requests]": true
