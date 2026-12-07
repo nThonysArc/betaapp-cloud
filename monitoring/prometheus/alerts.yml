@@ -1,0 +1,34 @@
+groups:
+  - name: betaapp
+    rules:
+      - alert: BackendCaido
+        expr: up{job="backend"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Una replica del backend no responde"
+
+      - alert: LatenciaP95Alta
+        expr: histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{job="backend"}[1m])) by (le)) > 3
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latencia p95 por encima de 3 s (RNF-02)"
+
+      - alert: Errores5xx
+        expr: sum(rate(http_server_requests_seconds_count{job="backend",status=~"5.."}[1m])) / sum(rate(http_server_requests_seconds_count{job="backend"}[1m])) > 0.02
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Mas de 2 % de respuestas 5xx"
+
+      - alert: CPUAlta
+        expr: process_cpu_usage{job="backend"} > 0.75
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU del backend por encima del 75 %"

@@ -1,0 +1,6 @@
+[submodule "app/backend"]
+	path = app/backend
+	url = https://github.com/nThonysArc/Project-BetaApp.git
+[submodule "app/frontend"]
+	path = app/frontend
+	url = https://github.com/nThonysArc/BETAPP---FRONTEND-ANGULAR.git
